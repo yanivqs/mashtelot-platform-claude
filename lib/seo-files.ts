@@ -14,10 +14,19 @@ export interface RobotsInput {
 /** נתיבים שאינם לאינדוקס בחנות: ניהול, עגלה, checkout ודפי אישור הזמנה. */
 const TENANT_DISALLOW = ['/admin', '/api', '/cart', '/checkout'];
 
+/**
+ * קטלוג: נסרק רק הקטלוג הראשי ודפי קטגוריה (?category=x). חיפוש, מיון, אות, דפדוף וצירופי סינון
+ * אינם לאינדוקס (noindex בדף) — וכאן גם לא נסרקים, כדי שסורק לא יעבור על אינסוף צירופים.
+ * גוגל ובינג מכריעים לפי הכלל הארוך ביותר: "?category=" (Allow) גובר על "?" (Disallow),
+ * ו-"?category=*&" (Disallow, קטגוריה + פרמטר נוסף) גובר עליו.
+ */
+const CATALOG_RULES = ['Allow: /catalog?category=', 'Disallow: /catalog?', 'Disallow: /catalog?category=*&'];
+
 export function buildRobots({ kind, origin, preview }: RobotsInput): string {
   if (preview || kind === 'none') return 'User-agent: *\nDisallow: /\n';
   const lines = ['User-agent: *', 'Allow: /'];
   for (const p of kind === 'root' ? ['/admin', '/api'] : TENANT_DISALLOW) lines.push(`Disallow: ${p}`);
+  if (kind === 'tenant') lines.push(...CATALOG_RULES);
   if (origin) lines.push('', `Sitemap: ${origin}/sitemap.xml`);
   return lines.join('\n') + '\n';
 }

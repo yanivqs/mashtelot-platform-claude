@@ -25,6 +25,15 @@ describe('buildRobots', () => {
     for (const p of ['/admin', '/cart', '/checkout']) expect(r).toContain(`Disallow: ${p}`);
     expect(r).toContain('Sitemap: https://demo.mashtelot.net/sitemap.xml');
   });
+
+  it('store: catalog filter combinations are not crawled, category pages are', () => {
+    const r = buildRobots({ kind: 'tenant', origin: 'https://demo.mashtelot.net', preview: false });
+    const lines = r.split('\n');
+    expect(lines).toContain('Allow: /catalog?category=');
+    expect(lines).toContain('Disallow: /catalog?');
+    expect(r).toContain('Disallow: /catalog?category=*&');
+    expect(buildRobots({ kind: 'root', origin: 'https://mashtelot.net', preview: false })).not.toContain('/catalog');
+  });
 });
 
 describe('buildSitemap', () => {
