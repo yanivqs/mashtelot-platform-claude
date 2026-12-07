@@ -8,13 +8,14 @@ import { releaseExpiredReservations } from '@/lib/order-service';
 import { processEmailQueue, type SendFn } from '@/lib/email-outbox';
 import { logError } from '@/lib/log';
 
-export const JOB_NAMES = ['reservations', 'emails', 'cleanup'] as const;
+export const JOB_NAMES = ['reservations', 'emails', 'cleanup', 'health'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
 export const JOB_LABELS: Record<JobName, string> = {
   reservations: 'שחרור שמירות מלאי שפגו',
   emails: 'שליחה חוזרת של מיילים',
   cleanup: 'ניקוי נתונים זמניים',
+  health: 'ניטור עומס ומכסות (התראות במייל)',
 };
 
 export async function runJob<T>(db: PrismaClient, name: JobName, fn: () => Promise<T>): Promise<{ ok: boolean; result?: T; error?: string }> {
