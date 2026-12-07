@@ -9,9 +9,14 @@
  * המחיר: רענון של כל החנויות, שנבנות מחדש רק בביקור הבא בכל דף — זניח במספר המשתלות הנוכחי.
  */
 import 'server-only';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
+
+/** תגית הנתונים של החנות שנשמרים במטמון משותף (אינדקס הקטלוג) */
+export const STORE_DATA_TAG = 'store-data';
 
 /** רענון דפי החנות אחרי שמירה שמשנה את מה שמוצג בה (מוצר, קטגוריה, עיצוב, תוכן, הגדרות) */
 export function refreshStore(): void {
   revalidatePath('/[tenant]', 'layout');
+  // expire: 0 — הבקשה הבאה טוענת מחדש (לא מוגש תוכן ישן אחרי שמירה)
+  revalidateTag(STORE_DATA_TAG, { expire: 0 });
 }

@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { interleave } from '@/lib/interleave';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -10,11 +11,13 @@ import { PLANT_FACETS } from '@/lib/plant-facets';
 import { priceSummary } from '@/lib/variants';
 import { STORE_VISIBLE } from '@/lib/product-visibility';
 import { parseProductParam } from '@/lib/utils';
+import { STORE_DATA_TAG } from '@/lib/store-refresh';
 import {
   buildCatalogView,
   parseSort,
   toIndexEntry,
   type CatalogFilterState,
+  type CatalogIndexEntry,
   type CatalogSort,
   type CatalogView,
 } from '@/lib/catalog-filter';
@@ -114,7 +117,7 @@ export function findCategoryPath(nav: CategoryNode[], param: string | undefined)
 // ---------- אינדקס הקטלוג ----------
 
 /** כל המוצרים הפעילים של המשתלה בשדות מינימליים — בסיס לסינון ולספירות. */
-const getCatalogIndex = cache(async (nurseryId: string) => {
+async function loadCatalogIndex(nurseryId: string): Promise<CatalogIndexEntry[]> {
   const rows = await prisma.nurseryProduct.findMany({
     where: { nurseryId, ...STORE_VISIBLE },
     select: {
@@ -160,7 +163,15 @@ const getCatalogIndex = cache(async (nurseryId: string) => {
       categorySort: Object.fromEntries(r.categories.map((c) => [c.nurseryCategoryId, c.sortOrder])),
     }),
   );
-});
+}
+
+/**
+ * האינדקס שמור במטמון משותף בין בקשות (עד שעה; שמירה בניהול מנקה אותו — refreshStore).
+ * בלי זה כל צירוף סינון בקטלוג (?letter=…&light=…&page=…) — כתובת חדשה שאינה במטמון הדפים — טען
+ * מהמסד את כל מוצרי המשתלה, ובוט שסרק את הצירופים יצר עשרות GB תעבורה ביום (דצמבר 2026).
+ */
+const cachedCatalogIndex = unstable_cache(loadCatalogIndex, ['catalog-index'], { tags: [STORE_DATA_TAG], revalidate: 3600 });
+const getCatalogIndex = cache((nurseryId: string) => cachedCatalogIndex(nurseryId));
 
 export type CatalogSearchParams = Record<string, string | undefined>;
 
@@ -184,10 +195,7 @@ export interface CatalogPage extends CatalogView {
 }
 
 /** עמוד קטלוג מסונן של משתלה: מוצרים, ספירות, אותיות זמינות, פאסטים וקטגוריות. */
-export async function getCatalogPage(
-  nurseryId: string,
-  sp: CatalogSearchParams,
-): Promise<CatalogPage> {
+export async function getCatalogPage(nurseryId: string, sp: CatalogSearchParams): Promise<CatalogPage> {
   const [index, categoryNav, rawCategories, synonyms] = await Promise.all([
     getCatalogIndex(nurseryId),
     getCategoryNav(nurseryId),
@@ -359,7 +367,10 @@ export async function getBlockProducts(
   if (src.source === 'sale') {
     // "במבצע" = מחיר לפני הנחה גבוה מהמחיר (במוצר או בווריאנט) — מחושב כמו בכרטיס המוצר
     const rows = await prisma.nurseryProduct.findMany({
-      where: { ...base, OR: [{ compareAtPrice: { not: null } }, { variants: { some: { isActive: true, compareAtPrice: { not: null } } } }] },
+      where: {
+        ...base,
+        OR: [{ compareAtPrice: { not: null } }, { variants: { some: { isActive: true, compareAtPrice: { not: null } } } }],
+      },
       include: withRefs,
       orderBy: { createdAt: 'desc' },
       take: 100,

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { resolveHost } from '@/lib/tenant-host';
 import { isLegacyPagePath } from '@/lib/redirects';
+import { botBlockingMode, isBlockedBot } from '@/lib/bot-block';
 
 // דומיין הבסיס של הפלטפורמה (ללא פרוטוקול). לדוגמה: mashtelot.net
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN || 'localhost:3000';
@@ -12,6 +13,15 @@ const ROOT_DOMAIN = process.env.ROOT_DOMAIN || 'localhost:3000';
 export function proxy(request: NextRequest) {
   const url = request.nextUrl;
   const host = (request.headers.get('host') || '').toLowerCase();
+
+  // בוטים וסורקים — 403 לפני כל עבודה (robots.txt עצמו נשאר פתוח, כדי שיקראו את האיסור)
+  const blocking = botBlockingMode();
+  if (blocking && url.pathname !== '/robots.txt' && isBlockedBot(request.headers.get('user-agent'), blocking)) {
+    return new NextResponse('Forbidden', {
+      status: 403,
+      headers: { 'Content-Type': 'text/plain', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' },
+    });
+  }
 
   // דילוג על נכסים סטטיים, נתיבי API ופורטל הניהול (משותף, לא תלוי-טננט)
   if (
