@@ -5,6 +5,7 @@ import type { CatalogProduct } from '@/lib/catalog';
 import { AddToCartButton } from '@/components/cart/add-to-cart-button';
 import { PlantFactsInline } from '@/components/storefront/plant-key-facts';
 import { activeVariants, optionMatrix, priceSummary } from '@/lib/variants';
+import { AiImageBadge } from './ai-image-badge';
 
 export function ProductCard({
   product,
@@ -53,6 +54,7 @@ export function ProductCard({
             🪴
           </span>
         )}
+        <AiImageBadge src={image} />
         {onSale && (
           <span className="absolute right-3 top-3 rounded-full bg-rose-600 px-2 py-0.5 text-xs font-semibold text-white">
             מבצע

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { AddToCartButton } from '@/components/cart/add-to-cart-button';
 import { formatPrice } from '@/lib/utils';
 import { optionMatrix, type OptionValue } from '@/lib/variants';
+import { AiImageBadge } from './ai-image-badge';
 
 export interface PurchaseVariant {
   id: string;
@@ -79,7 +80,7 @@ export function ProductPurchase({
     <div className="grid gap-8 md:grid-cols-2">
       <div>
         <div
-          className={`flex aspect-square items-center justify-center overflow-hidden rounded-2xl text-7xl ${image ? 'border border-gray-100 bg-white' : 'bg-brand-50'}`}
+          className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-2xl text-7xl ${image ? 'border border-gray-100 bg-white' : 'bg-brand-50'}`}
         >
           {image ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -87,6 +88,7 @@ export function ProductPurchase({
           ) : (
             <span aria-hidden>🪴</span>
           )}
+          <AiImageBadge src={image} className="bottom-3 left-3 text-xs" />
         </div>
         {v.images.length > 1 && (
           <div className="mt-3 flex gap-2 overflow-x-auto">

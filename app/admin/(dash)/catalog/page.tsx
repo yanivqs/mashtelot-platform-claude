@@ -6,6 +6,7 @@ import { parseLetter } from '@/lib/alphabet';
 import { plantLetterWhere, plantLetters } from '@/lib/letter-filter';
 import { AlphabetBar } from '@/components/alphabet-bar';
 import { Pagination } from '@/components/pagination';
+import { aiImageWhere } from '@/lib/ai-image';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,11 +25,14 @@ export default async function AdminCatalogPage(
   const page = Math.max(1, parseInt(searchParams.page ?? '1', 10) || 1);
   // תמונות שהועתקו מאתרים חיצוניים וממתינות להחלפה
   const imgUpdate = searchParams.img === 'update';
+  // תמונות שנוצרו ב-AI (מוצגות כרשת גדולה לבדיקה ויזואלית)
+  const imgAi = searchParams.img === 'ai';
   // צמחים שמשתלות יצרו והציעו לקטלוג (owner_nursery_id + submitted_at); ברירת המחדל — רק הקטלוג הראשי
   const suggested = searchParams.view === 'suggested';
   const where = {
     ...(suggested ? { ownerNurseryId: { not: null }, submittedAt: { not: null } } : { ownerNurseryId: null }),
     ...(imgUpdate ? { imageNeedsUpdate: true } : {}),
+    ...(imgAi ? aiImageWhere : {}),
     ...(q
       ? {
           OR: [
@@ -41,7 +45,7 @@ export default async function AdminCatalogPage(
     ...plantLetterWhere(letter),
   };
 
-  const [plants, total, letters, needsImage, suggestedCount] = await Promise.all([
+  const [plants, total, letters, needsImage, suggestedCount, aiCount] = await Promise.all([
     prisma.plant.findMany({
       where,
       include: { ownerNursery: { select: { name: true } } },
@@ -53,6 +57,7 @@ export default async function AdminCatalogPage(
     plantLetters(),
     prisma.plant.count({ where: { imageNeedsUpdate: true, ownerNurseryId: null } }),
     prisma.plant.count({ where: { ownerNurseryId: { not: null }, submittedAt: { not: null } } }),
+    prisma.plant.count({ where: { ...aiImageWhere, ownerNurseryId: null } }),
   ]);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -60,6 +65,7 @@ export default async function AdminCatalogPage(
     const sp = new URLSearchParams();
     if (q) sp.set('q', q);
     if (imgUpdate) sp.set('img', 'update');
+    if (imgAi) sp.set('img', 'ai');
     if (suggested) sp.set('view', 'suggested');
     if (nextLetter) sp.set('letter', nextLetter);
     if (p > 1) sp.set('page', String(p));
@@ -100,11 +106,20 @@ export default async function AdminCatalogPage(
             </Link>
           </>
         )}
+        {aiCount > 0 && (
+          <>
+            {' · '}
+            <Link href={imgAi ? '/admin/catalog' : '/admin/catalog?img=ai'} className="text-sky-700 hover:underline">
+              {imgAi ? 'הצגת כל הצמחים' : `${aiCount.toLocaleString('he-IL')} תמונות AI`}
+            </Link>
+          </>
+        )}
       </p>
 
       <form method="get" className="mb-4 flex max-w-lg gap-3">
         {letter && <input type="hidden" name="letter" value={letter} />}
         {imgUpdate && <input type="hidden" name="img" value="update" />}
+        {imgAi && <input type="hidden" name="img" value="ai" />}
         {suggested && <input type="hidden" name="view" value="suggested" />}
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -122,6 +137,27 @@ export default async function AdminCatalogPage(
         <AlphabetBar available={letters} active={letter} hrefFor={(l) => pageHref(1, l)} />
       </div>
 
+      {imgAi ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {plants.length === 0 && <p className="col-span-full p-8 text-center text-sm text-gray-500">לא נמצאו צמחים.</p>}
+          {plants.map((p) => (
+            <Link
+              key={p.id}
+              href={`/admin/catalog/${p.id}`}
+              className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm hover:shadow-md"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.imageUrl!} alt={p.hebrewName} loading="lazy" className="aspect-square w-full object-cover" />
+              <div className="p-2">
+                <p className="truncate text-sm font-medium text-gray-900">{p.hebrewName}</p>
+                <p className="truncate text-xs text-gray-400" dir="ltr">
+                  {p.latinName || '—'}
+                </p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      ) : (
       <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
         {plants.length === 0 && (
           <p className="p-8 text-center text-sm text-gray-500">לא נמצאו צמחים.</p>
@@ -158,6 +194,7 @@ export default async function AdminCatalogPage(
           </Link>
         ))}
       </div>
+      )}
 
       <Pagination page={page} pageCount={pageCount} hrefFor={(p) => pageHref(p)} />
     </div>
