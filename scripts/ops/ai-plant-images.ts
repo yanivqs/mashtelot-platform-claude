@@ -67,7 +67,11 @@ function save() {
 }
 setInterval(save, 5_000).unref();
 
+/** נגמר הקרדיט בחשבון OpenAI — אין טעם להמשיך (כל צמח שנשאר ייכשל) */
+let outOfCredits = false;
+
 async function openai(pathname: string, body: unknown, timeoutMs = 240_000): Promise<any> {
+  if (outOfCredits) throw new Error('אין קרדיט ב-OpenAI');
   for (let attempt = 1; ; attempt++) {
     const res = await fetch(`https://api.openai.com/v1/${pathname}`, {
       method: 'POST',
@@ -77,6 +81,10 @@ async function openai(pathname: string, body: unknown, timeoutMs = 240_000): Pro
     });
     const j = await res.json().catch(() => ({}));
     if (res.ok) return j;
+    if (j?.error?.code === 'insufficient_quota' || /no credits remaining|exceeded your current quota/i.test(String(j?.error?.message))) {
+      outOfCredits = true;
+      throw new Error(`${pathname}: אין קרדיט ב-OpenAI`);
+    }
     // עומס/מכסה זמנית — המתנה וניסיון חוזר
     if ((res.status === 429 || res.status >= 500) && attempt < 6) {
       await new Promise((r) => setTimeout(r, 5_000 * attempt));
@@ -242,7 +250,7 @@ async function main() {
   const started = Date.now();
   await Promise.all(
     Array.from({ length: CONCURRENCY }, async () => {
-      while (queue.length) {
+      while (queue.length && !outOfCredits) {
         const p = queue.shift()!;
         await processPlant(p);
         done++;
@@ -260,6 +268,7 @@ async function main() {
   const all = Object.values(state);
   const count = (s: Status) => all.filter((e) => e.status === s).length;
   const images = all.reduce((n, e) => n + e.attempts.filter((a) => !a.error).length, 0);
+  if (outOfCredits) console.log('\n⛔ הריצה נעצרה: נגמר הקרדיט בחשבון OpenAI. אחרי טעינה, אותה פקודה ממשיכה מאיפה שעצרה.');
   console.log(`\nסה"כ: ${count('ok')} תקינים · ${count('review')} לבדיקה ידנית · ${count('error')} נכשלו · ${images} תמונות נוצרו בסך הכל`);
 }
 
