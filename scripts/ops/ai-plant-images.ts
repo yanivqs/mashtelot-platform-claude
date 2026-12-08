@@ -14,7 +14,7 @@
  * הסקריפט קורא מהמסד בלבד; העלאה לאתר היא שלב נפרד שדורש אישור.
  *
  * הרצה (מתיקיית nursery-platform):
- *   npx tsx scripts/ops/ai-plant-images.ts --out=../ai-images-run [--limit=50] [--ids=uuid,uuid] [--concurrency=4]
+ *   npx tsx scripts/ops/ai-plant-images.ts --out=../ai-images-run [--limit=50] [--ids=uuid,uuid] [--concurrency=4] [--needs-update]
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'fs';
 import path from 'path';
@@ -35,6 +35,8 @@ const flag = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.l
 const OUT = path.resolve(flag('out') ?? '../ai-images-run');
 const LIMIT = Number(flag('limit') ?? 0);
 const IDS = flag('ids')?.split(',');
+/** רק צמחים שהתמונה שלהם הועתקה מאתר חיצוני (סלונר/מלצר) — עדיפות לזכויות יוצרים */
+const NEEDS_UPDATE = process.argv.includes('--needs-update');
 const CONCURRENCY = Number(flag('concurrency') ?? 4);
 
 for (const line of readFileSync('.env', 'utf8').split(/\r?\n/)) {
@@ -210,7 +212,7 @@ async function processPlant(p: PlantRow): Promise<void> {
 
 async function loadPlants(db: PrismaClient) {
   return db.plant.findMany({
-    where: { ownerNurseryId: null, ...(IDS ? { id: { in: IDS } } : {}) },
+    where: { ownerNurseryId: null, ...(IDS ? { id: { in: IDS } } : {}), ...(NEEDS_UPDATE ? { imageNeedsUpdate: true } : {}) },
     select: {
       id: true,
       hebrewName: true,
