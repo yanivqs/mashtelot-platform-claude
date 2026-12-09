@@ -61,3 +61,40 @@ test('store share tags: og:image from the logo, and the catalog does not claim t
     await db.$disconnect();
   }
 });
+
+test('owner selects several products and acts on all of them at once', async ({ page }) => {
+  const db = new PrismaClient();
+  const fix = await db.nursery.findUniqueOrThrow({ where: { subdomain: 'e2efix' } });
+  const titles = [`מרובה E2E א ${Date.now()}`, `מרובה E2E ב ${Date.now()}`];
+  await db.nurseryProduct.createMany({ data: titles.map((customTitle) => ({ nurseryId: fix.id, customTitle, price: '9.00', isActive: false })) });
+  try {
+    await page.goto(`${ADMIN}/admin/login`);
+    await page.locator('input[name="email"]').fill(E2E_FOLDER_OWNER.email);
+    await page.locator('input[name="password"]').fill(E2E_FOLDER_OWNER.password);
+    await page.getByRole('button', { name: 'כניסה' }).click();
+    await expect(page).toHaveURL(`${ADMIN}/admin`);
+
+    await page.goto(`${ADMIN}/admin/products?q=${encodeURIComponent('מרובה E2E')}`);
+    const bar = page.getByTestId('bulk-bar');
+    await expect(bar.getByRole('button', { name: 'הצגה באתר' })).toBeDisabled();
+    for (const t of titles) await page.getByRole('checkbox', { name: `בחירת ${t}` }).check();
+    await expect(bar).toContainText('2 נבחרו');
+
+    // הצגה + תמיד במלאי
+    await bar.getByRole('button', { name: 'הצגה באתר' }).click();
+    for (const t of titles) await expect(page.getByRole('button', { name: `הסתרת ${t}` })).toBeVisible();
+    await page.getByRole('checkbox', { name: 'בחירת כל המוצרים המוצגים' }).check();
+    await bar.getByRole('button', { name: 'תמיד במלאי', exact: true }).click();
+    for (const t of titles) await expect(page.getByRole('checkbox', { name: `תמיד במלאי: ${t}` })).toBeChecked();
+
+    // מחיקה עם אישור
+    await page.getByRole('checkbox', { name: 'בחירת כל המוצרים המוצגים' }).check();
+    page.once('dialog', (d) => d.accept());
+    await bar.getByRole('button', { name: 'מחיקה' }).click();
+    await expect(page.getByText('לא נמצאו מוצרים.')).toBeVisible();
+    expect(await db.nurseryProduct.count({ where: { nurseryId: fix.id, customTitle: { in: titles } } })).toBe(0);
+  } finally {
+    await db.nurseryProduct.deleteMany({ where: { nurseryId: fix.id, customTitle: { in: titles } } });
+    await db.$disconnect();
+  }
+});

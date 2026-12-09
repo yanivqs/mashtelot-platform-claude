@@ -3,7 +3,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/prisma';
-import { duplicateProduct, removeProduct } from '@/lib/product-admin';
+import { bulkUpdateProducts, duplicateProduct, removeProduct } from '@/lib/product-admin';
 import { createTenantFixtures, destroyTenantFixtures, type TenantFixtures } from './fixtures';
 
 let f: TenantFixtures;
@@ -90,5 +90,41 @@ describe('duplicateProduct', () => {
     expect(variants[1]).toMatchObject({ name: 'גדול', isDefault: false, stockQuantity: 0 });
     expect((await duplicateProduct(prisma, f.B.nurseryId, p.id)).ok).toBe(false);
     await prisma.nurseryCategory.delete({ where: { id: cat.id } });
+  });
+});
+
+describe('bulkUpdateProducts', () => {
+  const make = (title: string, nurseryId = f.A.nurseryId) =>
+    prisma.nurseryProduct.create({ data: { nurseryId, customTitle: title, price: '5.00', isActive: false } });
+
+  it('hide/show/always-in-stock apply only to the nursery own selected products', async () => {
+    const [a, b, other] = await Promise.all([make('מרובה א'), make('מרובה ב'), make('של משתלה אחרת', f.B.nurseryId)]);
+    const ids = [a.id, b.id, other.id];
+
+    expect((await bulkUpdateProducts(prisma, f.A.nurseryId, ids, 'show')).count).toBe(2);
+    expect((await bulkUpdateProducts(prisma, f.A.nurseryId, ids, 'always_on')).count).toBe(2);
+    const rows = await prisma.nurseryProduct.findMany({ where: { id: { in: ids } } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect(byId.get(a.id)).toMatchObject({ isActive: true, alwaysInStock: true });
+    expect(byId.get(b.id)).toMatchObject({ isActive: true, alwaysInStock: true });
+    expect(byId.get(other.id)).toMatchObject({ isActive: false, alwaysInStock: false });
+
+    await bulkUpdateProducts(prisma, f.A.nurseryId, [a.id], 'hide');
+    await bulkUpdateProducts(prisma, f.A.nurseryId, [a.id], 'always_off');
+    expect(await prisma.nurseryProduct.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ isActive: false, alwaysInStock: false });
+  });
+
+  it('delete removes unordered products, archives ordered ones, and skips other nurseries', async () => {
+    const [free, sold, other] = await Promise.all([make('למחיקה'), make('הוזמן'), make('לא שלי', f.B.nurseryId)]);
+    await ordered(sold.id);
+    const r = await bulkUpdateProducts(prisma, f.A.nurseryId, [free.id, sold.id, other.id], 'delete');
+    expect(r.count).toBe(2);
+    expect(await prisma.nurseryProduct.count({ where: { id: free.id } })).toBe(0);
+    expect((await prisma.nurseryProduct.findUniqueOrThrow({ where: { id: sold.id } })).deletedAt).not.toBeNull();
+    expect(await prisma.nurseryProduct.count({ where: { id: other.id } })).toBe(1);
+  });
+
+  it('nothing selected — nothing happens', async () => {
+    expect((await bulkUpdateProducts(prisma, f.A.nurseryId, [], 'delete')).count).toBe(0);
   });
 });

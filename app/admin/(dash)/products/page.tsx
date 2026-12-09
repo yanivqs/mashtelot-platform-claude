@@ -7,6 +7,7 @@ import { firstLetter, parseLetter } from '@/lib/alphabet';
 import { lettersOf } from '@/lib/letter-filter';
 import { AlphabetBar } from '@/components/alphabet-bar';
 import { ProductRow } from './product-row';
+import { BULK_FORM_ID, BulkBar } from './bulk-bar';
 import { loadAdminProducts } from './load';
 import { tenantOrigin } from '@/lib/seo';
 import { adminProductViewUrl } from '@/lib/product-preview';
@@ -211,14 +212,6 @@ export default async function AdminProductsPage(
               </button>
             </form>
             <AlphabetBar available={letters} active={letter} hrefFor={letterHref} />
-            {signs && (
-              <form id="plant-signs-pick" method="get" action="/admin/print-shop/plant-signs" className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
-                <span>סמנו צמחים ברשימה כדי להזמין להם שלטים מעוצבים מבית הדפוס:</span>
-                <button className="rounded-lg border border-brand-700 px-3 py-1.5 font-medium text-brand-800 hover:bg-brand-50" data-testid="sign-pick-submit">
-                  שלטי צמחים לנבחרים
-                </button>
-              </form>
-            )}
             {(letter || q || category) && (
               <p className="text-xs text-gray-500">
                 מוצגים {visibleRows.length} מתוך {rows.length} ·{' '}
@@ -227,6 +220,10 @@ export default async function AdminProductsPage(
                 </Link>
               </p>
             )}
+          </div>
+          {/* פעולות על המוצרים שסומנו (וגם הזמנת שלטי צמחים מבית הדפוס) */}
+          <div className="mb-3">
+            <BulkBar signs={signs} />
           </div>
           <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
             <div className="flex items-center gap-4 border-b border-gray-100 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-500" data-testid="inventory-sort">
@@ -252,7 +249,7 @@ export default async function AdminProductsPage(
                 key={product.id}
                 product={product}
                 viewUrl={adminProductViewUrl(origin, { id: product.id, slug: product.slug ?? product.autoSlug, visible: product.isActive && !product.imageRequired })}
-                signForm={signs ? 'plant-signs-pick' : undefined}
+                pickForm={BULK_FORM_ID}
               />
             ))}
           </div>
