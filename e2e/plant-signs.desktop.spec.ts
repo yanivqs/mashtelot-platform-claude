@@ -24,7 +24,7 @@ test('plant signs: owner picks plants, edits and orders; print house generates t
 
   // בחירת שני הצמחים ברשימת המוצרים
   await page.goto(`${ADMIN}/admin/products`);
-  for (const name of E2E_SIGN_PLANTS) await page.getByRole('checkbox', { name: `בחירה לשלטי צמחים: ${name}` }).check();
+  for (const name of E2E_SIGN_PLANTS) await page.getByRole('checkbox', { name: `בחירת ${name}` }).check();
   await page.getByTestId('sign-pick-submit').click();
   await expect(page).toHaveURL(/\/admin\/print-shop\/plant-signs\?/);
   await expect(page.getByTestId('sign-lines').getByRole('listitem')).toHaveCount(2);

@@ -12,7 +12,7 @@ import { requireNurseryAction } from '@/lib/nursery-scope';
 import { assertOwnedBy } from '@/lib/ownership';
 import { setOnHandStock } from '@/lib/order-service';
 import { recordAudit } from '@/lib/audit';
-import { duplicateProduct, removeProduct } from '@/lib/product-admin';
+import { BULK_PRODUCT_OPS, bulkUpdateProducts, duplicateProduct, isBulkProductOp, removeProduct } from '@/lib/product-admin';
 import { parseGalleryUrls } from '@/lib/product-gallery';
 import { saveRedirect } from '@/lib/redirects-admin';
 import { rateLimit } from '@/lib/rate-limit';
@@ -309,6 +309,26 @@ export async function toggleAlwaysInStock(formData: FormData): Promise<void> {
   });
   revalidatePath('/admin/products');
   revalidatePath(`/admin/products/${id}`);
+  refreshStore();
+}
+
+/** פעולה על כל המוצרים שסומנו ברשימת המלאי (הצגה, הסתרה, תמיד במלאי, מחיקה). */
+export async function bulkProductsAction(formData: FormData): Promise<void> {
+  const op = formData.get('op');
+  if (!isBulkProductOp(op)) return;
+  const ids = formData.getAll('ids').map(String);
+  const { user, nurseryId } = await requireNurseryAction({ any: ['plant_catalog', 'supplies'] });
+  const r = await bulkUpdateProducts(prisma, nurseryId, ids, op);
+  if (r.count) {
+    await recordAudit({
+      nurseryId,
+      actorEmail: user.email,
+      action: op === 'delete' ? 'product.bulk_deleted' : 'product.bulk_update',
+      entityType: 'NurseryProduct',
+      metadata: { op, label: BULK_PRODUCT_OPS[op], count: r.count, ...(r.titles.length ? { titles: r.titles.slice(0, 50) } : {}) },
+    });
+  }
+  revalidatePath('/admin/products');
   refreshStore();
 }
 

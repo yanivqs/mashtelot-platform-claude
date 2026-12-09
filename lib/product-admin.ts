@@ -88,3 +88,50 @@ export async function duplicateProduct(db: PrismaClient, nurseryId: string, prod
   });
   return { ok: true, id: copyId, title: copyTitle };
 }
+
+/** פעולות על כמה מוצרים יחד מרשימת המלאי */
+export const BULK_PRODUCT_OPS = {
+  show: 'הצגה באתר',
+  hide: 'הסתרה מהאתר',
+  always_on: 'תמיד במלאי',
+  always_off: 'ביטול "תמיד במלאי"',
+  delete: 'מחיקה',
+} as const;
+export type BulkProductOp = keyof typeof BULK_PRODUCT_OPS;
+/** תקרה לבקשה אחת (מלאי של משתלה בודדת) */
+export const MAX_BULK_PRODUCTS = 1000;
+
+export function isBulkProductOp(v: unknown): v is BulkProductOp {
+  return typeof v === 'string' && Object.hasOwn(BULK_PRODUCT_OPS, v);
+}
+
+/**
+ * מחיל פעולה על המוצרים שנבחרו, רק מוצרים של המשתלה הזו (מזהים של משתלה אחרת מתעלמים מהם).
+ * מחיקה עוברת דרך removeProduct לכל מוצר, כדי שמוצר שהוזמן יישמר בארכיון כמו במחיקה בודדת.
+ * הצגה לא עוקפת "ממתין לתמונה": מוצר כזה נשאר מוסתר עד שמעלים לו תמונה.
+ */
+export async function bulkUpdateProducts(
+  db: PrismaClient,
+  nurseryId: string,
+  rawIds: string[],
+  op: BulkProductOp,
+): Promise<{ count: number; titles: string[] }> {
+  const ids = [...new Set(rawIds.filter(Boolean))].slice(0, MAX_BULK_PRODUCTS);
+  if (!ids.length) return { count: 0, titles: [] };
+  const where = { id: { in: ids }, nurseryId, deletedAt: null };
+
+  if (op === 'delete') {
+    const owned = await db.nurseryProduct.findMany({ where, select: { id: true } });
+    const titles: string[] = [];
+    for (const { id } of owned) {
+      const r = await removeProduct(db, nurseryId, id);
+      if (r.ok && r.title) titles.push(r.title);
+    }
+    return { count: titles.length, titles };
+  }
+
+  const data =
+    op === 'show' ? { isActive: true } : op === 'hide' ? { isActive: false } : { alwaysInStock: op === 'always_on' };
+  const r = await db.nurseryProduct.updateMany({ where, data });
+  return { count: r.count, titles: [] };
+}
