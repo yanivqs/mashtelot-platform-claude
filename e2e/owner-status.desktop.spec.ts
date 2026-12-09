@@ -38,9 +38,12 @@ test('owner changes product status from the main products list; the store follow
       // הצגה + תמיד במלאי
       await bar.getByRole('button', { name: 'הצגה באתר' }).click();
       for (const t of titles) await expect(page.getByRole('button', { name: `הסתרת ${t}` })).toBeVisible();
+      // אחרי פעולה הבחירה מתאפסת
+      await expect(bar).toContainText('בחירת הכול');
       await page.getByRole('checkbox', { name: 'בחירת כל המוצרים המוצגים' }).check();
       await bar.getByRole('button', { name: 'תמיד במלאי', exact: true }).click();
       for (const t of titles) await expect(page.getByRole('checkbox', { name: `תמיד במלאי: ${t}` })).toBeChecked();
+      await expect(bar).toContainText('בחירת הכול');
 
       // מחיקה עם אישור
       await page.getByRole('checkbox', { name: 'בחירת כל המוצרים המוצגים' }).check();
