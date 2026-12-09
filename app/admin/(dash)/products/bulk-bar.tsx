@@ -40,13 +40,23 @@ export function BulkBar({ signs }: { signs: boolean }) {
     setCount(checked ? total : 0);
   };
 
+  // אחרי פעולה: הבחירה מתאפסת (גם React מאפס את הטופס), והמונה מתעדכן בהתאם
+  const run = async (formData: FormData) => {
+    await bulkProductsAction(formData);
+    toggleAll(false);
+    if (allRef.current) {
+      allRef.current.checked = false;
+      allRef.current.indeterminate = false;
+    }
+  };
+
   const btn = 'rounded-lg border px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40';
   const none = count === 0;
 
   return (
     <form
       id={BULK_FORM_ID}
-      action={bulkProductsAction}
+      action={run}
       className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white/95 px-3 py-2 text-sm shadow-sm backdrop-blur"
       data-testid="bulk-bar"
       onSubmit={(e) => {
